@@ -1,0 +1,806 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentHub Admin Panel</title>
+  <script>
+    tailwind = {
+      config: {
+        darkMode: "class",
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Manrope", "ui-sans-serif", "sans-serif"]
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body class="h-full bg-slate-100 text-slate-900 font-sans antialiased transition-colors dark:bg-slate-950 dark:text-slate-100">
+  <div class="min-h-screen lg:grid lg:grid-cols-[260px_1fr]">
+    <aside class="border-r border-slate-200 bg-white/90 p-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+      <div class="mb-6">
+        <p class="text-xs uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">AgentHub</p>
+        <h1 class="mt-2 text-xl font-extrabold">Admin Panel</h1>
+      </div>
+      <nav id="sidebarNav" class="space-y-1"></nav>
+    </aside>
+
+    <main class="min-w-0">
+      <header class="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white/80 px-4 py-3 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/80">
+        <div>
+          <h2 id="sectionTitle" class="text-lg font-semibold">Dashboard</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Internal operations overview</p>
+        </div>
+        <button id="themeToggle" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold transition hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" type="button" aria-label="Toggle theme"></button>
+      </header>
+
+      <div class="p-4 sm:p-6">
+        <section id="section-dashboard" class="view-section"></section>
+        <section id="section-users" class="view-section hidden"></section>
+        <section id="section-agents" class="view-section hidden"></section>
+        <section id="section-skills" class="view-section hidden"></section>
+        <section id="section-contracts" class="view-section hidden"></section>
+        <section id="section-errors" class="view-section hidden"></section>
+      </div>
+    </main>
+  </div>
+
+  <div id="modalOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/55 px-4" role="dialog" aria-modal="true">
+    <div class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">
+        <h3 id="modalTitle" class="text-lg font-bold"></h3>
+        <button id="modalClose" class="rounded-lg px-2 py-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100" type="button" aria-label="Close modal">✕</button>
+      </div>
+      <div id="modalBody" class="max-h-[70vh] overflow-auto px-5 py-4"></div>
+      <div id="modalFooter" class="border-t border-slate-200 px-5 py-4 dark:border-slate-700"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="pointer-events-none fixed right-4 top-4 z-[60] flex w-[min(90vw,24rem)] flex-col gap-2" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    const state = {
+      section: "dashboard",
+      openDropdownId: null,
+      users: [
+        { id: 1, name: "Ava Johnson", email: "ava@horizonretail.com", plan: "Enterprise", status: "active", company: "Horizon Retail", joinedAt: "2026-01-15", role: "Operations Director" },
+        { id: 2, name: "Liam Chen", email: "liam@northpeak.io", plan: "Pro", status: "active", company: "NorthPeak", joinedAt: "2026-02-02", role: "Head of Support" },
+        { id: 3, name: "Sofia Ramirez", email: "sofia@marqetafoods.com", plan: "Starter", status: "pending", company: "Marqeta Foods", joinedAt: "2026-03-18", role: "IT Coordinator" },
+        { id: 4, name: "Noah Kim", email: "noah@urbanforge.ai", plan: "Enterprise", status: "suspended", company: "UrbanForge", joinedAt: "2025-11-21", role: "CTO" },
+        { id: 5, name: "Emma Patel", email: "emma@tangenthealth.com", plan: "Pro", status: "active", company: "Tangent Health", joinedAt: "2026-04-06", role: "Customer Ops Lead" }
+      ],
+      agents: [
+        { id: 1, name: "Concierge-Sales", owner: "Ava Johnson", status: "active", skills: ["Lead Qualification", "CRM Notes", "Meeting Scheduling"], systemPrompt: "You are a sales concierge agent. Prioritize lead qualification accuracy and concise CRM summaries." },
+        { id: 2, name: "Support-Triage", owner: "Liam Chen", status: "failing", skills: ["Intent Classification", "Ticket Routing", "Knowledge Retrieval"], systemPrompt: "You triage incoming support tickets. Always classify urgency, map intent, and route to the right queue." },
+        { id: 3, name: "Invoice-Assist", owner: "Emma Patel", status: "inactive", skills: ["Billing Lookup", "Refund Policy", "Compliance Check"], systemPrompt: "You assist with billing and invoices. Never fabricate payment outcomes or policy exceptions." },
+        { id: 4, name: "Ops-Reporter", owner: "Noah Kim", status: "active", skills: ["Weekly Digest", "Anomaly Scan", "KPI Narration"], systemPrompt: "You generate operations reports with clear KPI narrative and highlight anomalies with confidence levels." }
+      ],
+      skills: [
+        { id: 1, name: "Knowledge Retrieval", description: "Fetches answers from approved internal docs with source pointers.", enabledCount: 3, category: "Core", details: "Uses retrieval indexing for policy and product knowledge." },
+        { id: 2, name: "Ticket Routing", description: "Assigns requests to the correct queue based on intent and urgency.", enabledCount: 2, category: "Support", details: "Routes to L1, L2, billing, or security queues using deterministic tags." },
+        { id: 3, name: "Compliance Check", description: "Validates responses against legal and policy constraints.", enabledCount: 2, category: "Governance", details: "Flags restricted claims and enforces approved wording." },
+        { id: 4, name: "Meeting Scheduling", description: "Proposes time slots and formats calendar-ready summaries.", enabledCount: 1, category: "Productivity", details: "Supports timezone normalization and attendee preference matching." }
+      ],
+      contracts: [
+        { id: 1, client: "Horizon Retail", agent: "Concierge-Sales", skills: [{ name: "Lead Qualification", price: 600 }, { name: "Meeting Scheduling", price: 300 }], startDate: "2026-01-01", endDate: "2026-06-30", amountPaid: 900, status: "active" },
+        { id: 2, client: "NorthPeak", agent: "Support-Triage", skills: [{ name: "Ticket Routing", price: 450 }, { name: "Knowledge Retrieval", price: 350 }, { name: "Compliance Check", price: 250 }], startDate: "2025-12-15", endDate: "2026-05-15", amountPaid: 1050, status: "past" },
+        { id: 3, client: "UrbanForge", agent: "Ops-Reporter", skills: [{ name: "Weekly Digest", price: 500 }, { name: "Anomaly Scan", price: 550 }], startDate: "2026-02-10", endDate: "2026-08-10", amountPaid: 1050, status: "active" },
+        { id: 4, client: "Tangent Health", agent: "Invoice-Assist", skills: [{ name: "Billing Lookup", price: 420 }, { name: "Refund Policy", price: 280 }, { name: "Compliance Check", price: 260 }], startDate: "2025-10-01", endDate: "2026-03-31", amountPaid: 960, status: "past" }
+      ],
+      errors: [
+        { id: 1, timestamp: "2026-06-24 08:35", agentName: "Support-Triage", type: "critical", short: "Timeout while fetching escalation policy.", trace: "TraceID #A17F: Upstream KB request timed out after 12s at retrieval phase.", resolved: false },
+        { id: 2, timestamp: "2026-06-24 10:12", agentName: "Invoice-Assist", type: "warning", short: "Conflicting refund policy version detected.", trace: "TraceID #B03K: Policy parser received v2 and v3 references in same conversation.", resolved: false },
+        { id: 3, timestamp: "2026-06-25 09:44", agentName: "Concierge-Sales", type: "info", short: "Skipped follow-up due to missing lead consent.", trace: "TraceID #C91L: Consent attribute absent; follow-up workflow safely halted.", resolved: false },
+        { id: 4, timestamp: "2026-06-25 13:21", agentName: "Ops-Reporter", type: "warning", short: "Anomaly confidence score below threshold.", trace: "TraceID #D18N: Report generated with low-confidence anomaly segment hidden.", resolved: false },
+        { id: 5, timestamp: "2026-06-26 07:56", agentName: "Support-Triage", type: "critical", short: "Queue mapping returned invalid destination.", trace: "TraceID #E47P: Router mapped intent to queue key not registered in policy.", resolved: false },
+        { id: 6, timestamp: "2026-06-26 16:08", agentName: "Invoice-Assist", type: "info", short: "Attachment parse retried and recovered.", trace: "TraceID #F72Q: OCR parser retry succeeded on second attempt; no customer impact.", resolved: false }
+      ]
+    };
+
+    const sections = [
+      { key: "dashboard", label: "Dashboard" },
+      { key: "users", label: "User Management" },
+      { key: "agents", label: "Agent Management" },
+      { key: "skills", label: "Skills" },
+      { key: "contracts", label: "Agent Contracts" },
+      { key: "errors", label: "Error Log" }
+    ];
+
+    const sectionTitle = document.getElementById("sectionTitle");
+    const sidebarNav = document.getElementById("sidebarNav");
+    const modalOverlay = document.getElementById("modalOverlay");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalBody = document.getElementById("modalBody");
+    const modalFooter = document.getElementById("modalFooter");
+    const modalClose = document.getElementById("modalClose");
+    const themeToggle = document.getElementById("themeToggle");
+    const toastContainer = document.getElementById("toastContainer");
+
+    function money(value) {
+      return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
+    }
+
+    function badgeClass(value, type) {
+      if (type === "status") {
+        if (value === "active") return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300";
+        if (value === "inactive") return "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200";
+        if (value === "failing") return "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300";
+        if (value === "pending") return "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300";
+        if (value === "suspended") return "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300";
+      }
+
+      if (type === "severity") {
+        if (value === "critical") return "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300";
+        if (value === "warning") return "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300";
+        if (value === "info") return "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300";
+        if (value === "resolved") return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300";
+      }
+
+      return "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200";
+    }
+
+    function badge(text, classes) {
+      return `<span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold uppercase tracking-wide ${classes}">${text}</span>`;
+    }
+
+    function dropdownMenu(scope, id, options, instance = "default") {
+      const dropdownId = `${scope}-${id}-${instance}`;
+      const renderedOptions = options
+        .map((option) => `<button type="button" data-action="${option.action}" data-scope="${scope}" data-id="${id}" class="menu-option w-full px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800">${option.label}</button>`)
+        .join("");
+
+      return `
+        <div class="relative inline-block text-left">
+          <button type="button" class="menu-trigger rounded-lg border border-slate-300 px-2 py-1 text-sm font-bold leading-none transition hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" data-dropdown="${dropdownId}" aria-label="Open actions" aria-expanded="false" onclick="toggleDropdown(event, '${dropdownId}')">⋮</button>
+          <div id="${dropdownId}" class="dropdown-menu fixed z-[70] hidden min-w-40 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            ${renderedOptions}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSidebar() {
+      sidebarNav.innerHTML = sections
+        .map((section) => {
+          const active = state.section === section.key;
+          return `
+            <button type="button" data-section="${section.key}" class="w-full rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${active ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}">
+              ${section.label}
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    function renderDashboard() {
+      const dashboard = document.getElementById("section-dashboard");
+      dashboard.innerHTML = `
+        <div class="grid gap-4 sm:grid-cols-2">
+          <article class="rounded-2xl border border-sky-200 bg-white p-4 shadow-sm dark:border-sky-900/60 dark:bg-slate-900">
+            <p class="text-sky-600 dark:text-sky-300">💰</p>
+            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Total Revenue (this month)</p>
+            <p class="mt-1 text-2xl font-extrabold">${money(84200)}</p>
+          </article>
+          <article class="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm dark:border-amber-900/60 dark:bg-slate-900">
+            <p class="text-amber-600 dark:text-amber-300">🏷️</p>
+            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Discount & Coupon Losses</p>
+            <p class="mt-1 text-2xl font-extrabold">${money(7400)}</p>
+          </article>
+          <article class="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm dark:border-emerald-900/60 dark:bg-slate-900">
+            <p class="text-emerald-600 dark:text-emerald-300">🤖</p>
+            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Active Agents (all clients)</p>
+            <p class="mt-1 text-2xl font-extrabold">${state.agents.filter((agent) => agent.status === "active").length}</p>
+          </article>
+          <article class="rounded-2xl border border-rose-200 bg-white p-4 shadow-sm dark:border-rose-900/60 dark:bg-slate-900">
+            <p class="text-rose-600 dark:text-rose-300">⚠️</p>
+            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Failing Agents</p>
+            <p class="mt-1 text-2xl font-extrabold">${state.agents.filter((agent) => agent.status === "failing").length}</p>
+          </article>
+        </div>
+        <div class="mt-6 flex h-56 items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white text-sm font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+          Weekly Activity Chart
+        </div>
+      `;
+    }
+
+    function renderUsers() {
+      const usersSection = document.getElementById("section-users");
+      if (state.users.length === 0) {
+        usersSection.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
+            <p class="text-base font-semibold">No users left</p>
+            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Deleted users are removed from this mock list.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const mobileCards = state.users
+        .map(
+          (user) => `
+            <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="truncate font-semibold">${user.name}</p>
+                  <p class="mt-1 truncate text-sm text-slate-600 dark:text-slate-300">${user.email}</p>
+                </div>
+                ${dropdownMenu("user", user.id, [{ label: "View detail", action: "view-user" }, { label: "Delete", action: "delete-user" }], "mobile")}
+              </div>
+              <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                <span class="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">${user.plan}</span>
+                ${badge(user.status, badgeClass(user.status, "status"))}
+              </div>
+            </article>
+          `
+        )
+        .join("");
+
+      const desktopRows = state.users
+        .map(
+          (user) => `
+            <tr class="border-b border-slate-100 last:border-0 dark:border-slate-800">
+              <td class="px-4 py-3 font-medium">${user.name}</td>
+              <td class="px-4 py-3 text-slate-600 dark:text-slate-300">${user.email}</td>
+              <td class="px-4 py-3">${user.plan}</td>
+              <td class="px-4 py-3">${badge(user.status, badgeClass(user.status, "status"))}</td>
+              <td class="px-4 py-3 text-right">${dropdownMenu("user", user.id, [{ label: "View detail", action: "view-user" }, { label: "Delete", action: "delete-user" }], "desktop")}</td>
+            </tr>
+          `
+        )
+        .join("");
+
+      usersSection.innerHTML = `
+        <div class="space-y-3 md:hidden">
+          ${mobileCards}
+        </div>
+        <div class="hidden rounded-2xl border border-slate-200 bg-white md:block dark:border-slate-700 dark:bg-slate-900">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[680px] text-sm">
+              <thead class="bg-slate-50 text-left text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+                <tr>
+                  <th class="px-4 py-3 font-semibold">Name</th>
+                  <th class="px-4 py-3 font-semibold">Email</th>
+                  <th class="px-4 py-3 font-semibold">Plan</th>
+                  <th class="px-4 py-3 font-semibold">Status</th>
+                  <th class="px-4 py-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${desktopRows}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAgents() {
+      const agentsSection = document.getElementById("section-agents");
+      if (state.agents.length === 0) {
+        agentsSection.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
+            <p class="text-base font-semibold">No agents configured</p>
+            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Add or restore mock agents to continue testing this section.</p>
+          </div>
+        `;
+        return;
+      }
+
+      agentsSection.innerHTML = `
+        <div class="space-y-3">
+          ${state.agents
+            .map(
+              (agent) => `
+                <article class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                  <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p class="text-lg font-bold">${agent.name}</p>
+                      <p class="text-sm text-slate-500 dark:text-slate-400">Owner: ${agent.owner}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      ${badge(agent.status, badgeClass(agent.status, "status"))}
+                      ${dropdownMenu("agent", agent.id, [{ label: "Configure", action: "configure-agent" }, { label: "Delete", action: "delete-agent" }])}
+                    </div>
+                  </div>
+                  <button type="button" data-action="toggle-skills" data-id="${agent.id}" class="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold transition hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+                    Expand skills
+                  </button>
+                  <div id="skills-${agent.id}" class="mt-0 max-h-0 overflow-hidden opacity-0 transition-all duration-300">
+                    <ul class="mt-3 grid gap-2 sm:grid-cols-2">
+                      ${agent.skills.map((skill) => `<li class="rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">${skill}</li>`).join("")}
+                    </ul>
+                  </div>
+                </article>
+              `
+            )
+            .join("")}
+        </div>
+      `;
+    }
+
+    function renderSkills() {
+      const skillsSection = document.getElementById("section-skills");
+      const listHtml =
+        state.skills.length === 0
+          ? `
+            <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
+              <p class="text-base font-semibold">No skills available</p>
+              <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">This catalog is empty after deletions.</p>
+            </div>
+          `
+          : `
+            <div class="space-y-3">
+              ${state.skills
+                .map(
+                  (skill) => `
+                    <article class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                      <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p class="text-lg font-bold">${skill.name}</p>
+                          <p class="text-sm text-slate-600 dark:text-slate-300">${skill.description}</p>
+                          <p class="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Enabled on ${skill.enabledCount} agents</p>
+                        </div>
+                        ${dropdownMenu("skill", skill.id, [{ label: "View detail", action: "view-skill" }, { label: "Delete", action: "delete-skill" }])}
+                      </div>
+                    </article>
+                  `
+                )
+                .join("")}
+            </div>
+          `;
+
+      skillsSection.innerHTML = `
+        <div class="mb-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+          <h3 class="text-base font-bold">What is a skill?</h3>
+          <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">In AgentHub, a skill is a reusable capability that can be attached to one or many agents. Skills define what an agent can do and can be reused across client contracts.</p>
+        </div>
+
+        ${listHtml}
+      `;
+    }
+
+    function renderContracts() {
+      const contractsSection = document.getElementById("section-contracts");
+      if (state.contracts.length === 0) {
+        contractsSection.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
+            <p class="text-base font-semibold">No contracts found</p>
+            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">There are no active or past contracts in this mock state.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const rows = state.contracts
+        .map(
+          (contract) => `
+            <tr class="border-b border-slate-100 last:border-0 dark:border-slate-800">
+              <td class="px-4 py-3 font-medium">${contract.client}</td>
+              <td class="px-4 py-3">${contract.agent}</td>
+              <td class="px-4 py-3 text-slate-600 dark:text-slate-300">${contract.skills.map((skill) => skill.name).join(", ")}</td>
+              <td class="px-4 py-3">${contract.startDate} to ${contract.endDate}</td>
+              <td class="px-4 py-3">${money(contract.amountPaid)}</td>
+              <td class="px-4 py-3 text-right">${dropdownMenu("contract", contract.id, [{ label: "View detail", action: "view-contract" }])}</td>
+            </tr>
+          `
+        )
+        .join("");
+
+      contractsSection.innerHTML = `
+        <div class="rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[960px] text-sm">
+              <thead class="bg-slate-50 text-left text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+                <tr>
+                  <th class="px-4 py-3 font-semibold">Client</th>
+                  <th class="px-4 py-3 font-semibold">Rented Agent</th>
+                  <th class="px-4 py-3 font-semibold">Contracted Skills</th>
+                  <th class="px-4 py-3 font-semibold">Contract Dates</th>
+                  <th class="px-4 py-3 font-semibold">Total Amount Paid</th>
+                  <th class="px-4 py-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderErrors() {
+      const errorsSection = document.getElementById("section-errors");
+      if (state.errors.length === 0) {
+        errorsSection.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
+            <p class="text-base font-semibold">No error entries</p>
+            <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">All log entries have been removed from the mock dataset.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const rows = state.errors
+        .map(
+          (entry) => `
+            <tr class="border-b border-slate-100 last:border-0 dark:border-slate-800 ${entry.resolved ? "opacity-55" : ""}">
+              <td class="px-4 py-3 whitespace-nowrap">${entry.timestamp}</td>
+              <td class="px-4 py-3 font-medium">${entry.agentName}</td>
+              <td class="px-4 py-3">${badge(entry.resolved ? "resolved" : entry.type, badgeClass(entry.resolved ? "resolved" : entry.type, "severity"))}</td>
+              <td class="px-4 py-3 text-slate-600 dark:text-slate-300">${entry.short}</td>
+              <td class="px-4 py-3 text-right">${dropdownMenu("error", entry.id, [{ label: "View detail", action: "view-error" }, { label: "Mark as resolved", action: "resolve-error" }])}</td>
+            </tr>
+          `
+        )
+        .join("");
+
+      errorsSection.innerHTML = `
+        <div class="rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[920px] text-sm">
+              <thead class="bg-slate-50 text-left text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+                <tr>
+                  <th class="px-4 py-3 font-semibold">Timestamp</th>
+                  <th class="px-4 py-3 font-semibold">Agent Name</th>
+                  <th class="px-4 py-3 font-semibold">Error Type</th>
+                  <th class="px-4 py-3 font-semibold">Short Description</th>
+                  <th class="px-4 py-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSection() {
+      document.querySelectorAll(".view-section").forEach((section) => section.classList.add("hidden"));
+      document.getElementById(`section-${state.section}`).classList.remove("hidden");
+      sectionTitle.textContent = sections.find((section) => section.key === state.section)?.label || "Dashboard";
+      renderSidebar();
+
+      if (state.section === "dashboard") renderDashboard();
+      if (state.section === "users") renderUsers();
+      if (state.section === "agents") renderAgents();
+      if (state.section === "skills") renderSkills();
+      if (state.section === "contracts") renderContracts();
+      if (state.section === "errors") renderErrors();
+
+      closeDropdown();
+    }
+
+    function openModal({ title, bodyHtml, footerHtml }) {
+      modalTitle.textContent = title;
+      modalBody.innerHTML = bodyHtml;
+      modalFooter.innerHTML = footerHtml || "";
+      modalOverlay.classList.remove("hidden");
+      modalOverlay.classList.add("flex");
+    }
+
+    function closeModal() {
+      modalOverlay.classList.add("hidden");
+      modalOverlay.classList.remove("flex");
+      modalBody.innerHTML = "";
+      modalFooter.innerHTML = "";
+    }
+
+    function closeDropdown() {
+      if (!state.openDropdownId) return;
+      const menu = document.getElementById(state.openDropdownId);
+      if (menu) menu.classList.add("hidden");
+      const trigger = document.querySelector(`.menu-trigger[data-dropdown="${state.openDropdownId}"]`);
+      if (trigger) trigger.setAttribute("aria-expanded", "false");
+      state.openDropdownId = null;
+    }
+
+    function openDropdown(trigger) {
+      const id = trigger.getAttribute("data-dropdown");
+      const menu = document.getElementById(id);
+      if (!menu) return;
+
+      if (state.openDropdownId && state.openDropdownId !== id) {
+        closeDropdown();
+      }
+
+      menu.classList.remove("hidden");
+      positionDropdown(trigger, menu);
+      trigger.setAttribute("aria-expanded", "true");
+      state.openDropdownId = id;
+    }
+
+    function toggleDropdown(event, dropdownId) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const trigger = event.currentTarget;
+      const menu = document.getElementById(dropdownId);
+      if (!trigger || !menu) return;
+
+      if (state.openDropdownId === dropdownId && !menu.classList.contains("hidden")) {
+        closeDropdown();
+        return;
+      }
+
+      openDropdown(trigger);
+    }
+
+    function positionDropdown(trigger, menu) {
+      const triggerRect = trigger.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const gap = 8;
+      const viewportPadding = 12;
+
+      let top = triggerRect.top - menuRect.height - gap;
+      if (top < viewportPadding) {
+        top = Math.min(window.innerHeight - menuRect.height - viewportPadding, triggerRect.bottom + gap);
+      }
+
+      let left = triggerRect.right - menuRect.width;
+      left = Math.max(viewportPadding, Math.min(left, window.innerWidth - menuRect.width - viewportPadding));
+
+      menu.style.top = `${Math.max(viewportPadding, top)}px`;
+      menu.style.left = `${left}px`;
+    }
+
+    function setTheme(mode) {
+      const isDark = mode === "dark";
+      document.documentElement.classList.toggle("dark", isDark);
+      localStorage.setItem("agenthub-theme", mode);
+      themeToggle.textContent = isDark ? "Light mode" : "Dark mode";
+    }
+
+    function showToast(message, type = "success") {
+      const toneClass =
+        type === "success"
+          ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-900/30 dark:text-emerald-100"
+          : type === "warning"
+            ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-900/30 dark:text-amber-100"
+            : "border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900/60 dark:bg-sky-900/30 dark:text-sky-100";
+
+      const toast = document.createElement("div");
+      toast.className = `pointer-events-auto rounded-xl border px-3 py-2 text-sm font-semibold shadow-lg transition duration-300 ${toneClass}`;
+      toast.textContent = message;
+      toastContainer.appendChild(toast);
+
+      setTimeout(() => {
+        toast.classList.add("translate-y-1", "opacity-0");
+      }, 1800);
+
+      setTimeout(() => {
+        toast.remove();
+      }, 2200);
+    }
+
+    function handleAction(action, scope, id) {
+      const numericId = Number(id);
+
+      if (action === "view-user") {
+        const user = state.users.find((item) => item.id === numericId);
+        if (!user) return;
+        openModal({
+          title: `User Detail: ${user.name}`,
+          bodyHtml: `
+            <dl class="grid gap-3 text-sm">
+              <div><dt class="font-semibold">Name</dt><dd>${user.name}</dd></div>
+              <div><dt class="font-semibold">Email</dt><dd>${user.email}</dd></div>
+              <div><dt class="font-semibold">Plan</dt><dd>${user.plan}</dd></div>
+              <div><dt class="font-semibold">Status</dt><dd>${badge(user.status, badgeClass(user.status, "status"))}</dd></div>
+              <div><dt class="font-semibold">Company</dt><dd>${user.company}</dd></div>
+              <div><dt class="font-semibold">Role</dt><dd>${user.role}</dd></div>
+              <div><dt class="font-semibold">Joined</dt><dd>${user.joinedAt}</dd></div>
+            </dl>
+          `,
+          footerHtml: "<button type='button' class='modal-close rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900'>Close</button>"
+        });
+      }
+
+      if (action === "delete-user") {
+        if (!confirm("Delete this user from the table?")) return;
+        const user = state.users.find((item) => item.id === numericId);
+        state.users = state.users.filter((item) => item.id !== numericId);
+        renderUsers();
+        showToast(`User deleted: ${user?.name || "record"}`);
+      }
+
+      if (action === "configure-agent") {
+        const agent = state.agents.find((item) => item.id === numericId);
+        if (!agent) return;
+        openModal({
+          title: `Configure Agent: ${agent.name}`,
+          bodyHtml: `
+            <p class="mb-3 text-sm text-slate-600 dark:text-slate-300">Edit the system prompt for this agent.</p>
+            <textarea id="agentPromptInput" class="h-44 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">${agent.systemPrompt}</textarea>
+          `,
+          footerHtml: "<div class='flex justify-end gap-2'><button type='button' class='modal-close rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold dark:border-slate-700'>Cancel</button><button id='savePromptBtn' type='button' class='rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900'>Save</button></div>"
+        });
+
+        setTimeout(() => {
+          const savePromptBtn = document.getElementById("savePromptBtn");
+          if (!savePromptBtn) return;
+          savePromptBtn.addEventListener("click", () => {
+            const input = document.getElementById("agentPromptInput");
+            if (!input) return;
+            agent.systemPrompt = input.value.trim() || agent.systemPrompt;
+            closeModal();
+            renderAgents();
+            showToast(`Configuration saved: ${agent.name}`, "info");
+          });
+        }, 0);
+      }
+
+      if (action === "delete-agent") {
+        if (!confirm("Delete this agent from the list?")) return;
+        const agent = state.agents.find((item) => item.id === numericId);
+        state.agents = state.agents.filter((item) => item.id !== numericId);
+        renderAgents();
+        showToast(`Agent deleted: ${agent?.name || "record"}`);
+      }
+
+      if (action === "view-skill") {
+        const skill = state.skills.find((item) => item.id === numericId);
+        if (!skill) return;
+        openModal({
+          title: `Skill Detail: ${skill.name}`,
+          bodyHtml: `
+            <dl class="grid gap-3 text-sm">
+              <div><dt class="font-semibold">Name</dt><dd>${skill.name}</dd></div>
+              <div><dt class="font-semibold">Category</dt><dd>${skill.category}</dd></div>
+              <div><dt class="font-semibold">Description</dt><dd>${skill.description}</dd></div>
+              <div><dt class="font-semibold">Enabled on agents</dt><dd>${skill.enabledCount}</dd></div>
+              <div><dt class="font-semibold">Details</dt><dd>${skill.details}</dd></div>
+            </dl>
+          `,
+          footerHtml: "<button type='button' class='modal-close rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900'>Close</button>"
+        });
+      }
+
+      if (action === "delete-skill") {
+        if (!confirm("Delete this skill from the catalog?")) return;
+        const skill = state.skills.find((item) => item.id === numericId);
+        state.skills = state.skills.filter((item) => item.id !== numericId);
+        renderSkills();
+        showToast(`Skill deleted: ${skill?.name || "record"}`);
+      }
+
+      if (action === "view-contract") {
+        const contract = state.contracts.find((item) => item.id === numericId);
+        if (!contract) return;
+        const itemized = contract.skills
+          .map((skill) => `<li class="flex items-center justify-between rounded-lg bg-slate-100 px-3 py-2 dark:bg-slate-800"><span>${skill.name}</span><strong>${money(skill.price)}</strong></li>`)
+          .join("");
+
+        openModal({
+          title: `Contract Detail: ${contract.client}`,
+          bodyHtml: `
+            <div class="space-y-4 text-sm">
+              <div class="grid gap-2 sm:grid-cols-2">
+                <p><span class="font-semibold">Client:</span> ${contract.client}</p>
+                <p><span class="font-semibold">Rented Agent:</span> ${contract.agent}</p>
+                <p><span class="font-semibold">Start:</span> ${contract.startDate}</p>
+                <p><span class="font-semibold">End:</span> ${contract.endDate}</p>
+              </div>
+              <div>
+                <p class="mb-2 font-semibold">Itemized contracted skills</p>
+                <ul class="space-y-2">${itemized}</ul>
+              </div>
+              <p class="text-base font-extrabold">Total: ${money(contract.amountPaid)}</p>
+            </div>
+          `,
+          footerHtml: "<button type='button' class='modal-close rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900'>Close</button>"
+        });
+      }
+
+      if (action === "view-error") {
+        const entry = state.errors.find((item) => item.id === numericId);
+        if (!entry) return;
+        openModal({
+          title: `Error Detail: ${entry.agentName}`,
+          bodyHtml: `
+            <div class="space-y-3 text-sm">
+              <p><span class="font-semibold">Timestamp:</span> ${entry.timestamp}</p>
+              <p><span class="font-semibold">Severity:</span> ${badge(entry.type, badgeClass(entry.type, "severity"))}</p>
+              <p><span class="font-semibold">Summary:</span> ${entry.short}</p>
+              <div>
+                <p class="font-semibold">Trace</p>
+                <pre class="mt-1 overflow-auto rounded-lg bg-slate-100 p-3 text-xs dark:bg-slate-800">${entry.trace}</pre>
+              </div>
+            </div>
+          `,
+          footerHtml: "<button type='button' class='modal-close rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900'>Close</button>"
+        });
+      }
+
+      if (action === "resolve-error") {
+        if (!confirm("Mark this error as resolved?")) return;
+        const entry = state.errors.find((item) => item.id === numericId);
+        if (!entry) return;
+        entry.resolved = true;
+        renderErrors();
+        showToast(`Marked resolved: ${entry.agentName}`, "info");
+      }
+    }
+
+    document.addEventListener("click", (event) => {
+      const menuOption = event.target.closest(".menu-option");
+      if (menuOption) {
+        closeDropdown();
+        handleAction(menuOption.getAttribute("data-action"), menuOption.getAttribute("data-scope"), menuOption.getAttribute("data-id"));
+        return;
+      }
+
+      const navButton = event.target.closest("[data-section]");
+      if (navButton) {
+        state.section = navButton.getAttribute("data-section");
+        renderSection();
+        return;
+      }
+
+      const skillToggle = event.target.closest("[data-action='toggle-skills']");
+      if (skillToggle) {
+        const id = skillToggle.getAttribute("data-id");
+        const panel = document.getElementById(`skills-${id}`);
+        if (!panel) return;
+        const open = panel.classList.contains("max-h-0");
+
+        panel.classList.toggle("max-h-0", !open);
+        panel.classList.toggle("opacity-0", !open);
+        panel.classList.toggle("max-h-40", open);
+        panel.classList.toggle("opacity-100", open);
+        panel.classList.toggle("mt-3", open);
+        skillToggle.textContent = open ? "Collapse skills" : "Expand skills";
+        return;
+      }
+
+      const modalCloseButton = event.target.closest(".modal-close");
+      if (modalCloseButton) {
+        closeModal();
+        return;
+      }
+
+      if (state.openDropdownId && !event.target.closest(".dropdown-menu")) {
+        closeDropdown();
+      }
+    });
+
+    modalClose.addEventListener("click", closeModal);
+    modalOverlay.addEventListener("click", (event) => {
+      if (event.target === modalOverlay) {
+        closeModal();
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !modalOverlay.classList.contains("hidden")) {
+        closeModal();
+      }
+
+      if (event.key === "Escape" && state.openDropdownId) {
+        closeDropdown();
+      }
+    });
+
+    window.addEventListener("resize", closeDropdown);
+    window.addEventListener("scroll", closeDropdown, true);
+
+    themeToggle.addEventListener("click", () => {
+      const isDark = document.documentElement.classList.contains("dark");
+      setTheme(isDark ? "light" : "dark");
+    });
+
+    setTheme(localStorage.getItem("agenthub-theme") || "light");
+    renderSection();
+  </script>
+</body>
+</html>
